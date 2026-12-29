@@ -323,7 +323,7 @@ impl Running {
 pub(super) struct Awaited {
     /// After creating an item, start renaming it once it shows up in the list (`true`: whole name
     /// selected, see [`NewItem::File`]).
-    rename_when_appears: Option<(Arc<str>, bool)>,
+    rename_when_appears: Option<(Option<PathBuf>, Arc<str>, bool)>,
     /// A finished compression's archive: renamed once it is listed, unless the user is typing
     /// somewhere else by then (#409).
     rename_after_compress: Option<Arc<str>>,
@@ -2764,8 +2764,8 @@ impl Explorer {
                     self.selection.select_names(follow.select);
                     self.scroll_to_cursor = Some(ScrollStrategy::Nearest);
                 }
-                if let Some(rename) = follow.rename {
-                    self.awaited.rename_when_appears = Some(rename);
+                if let Some((name, fresh)) = follow.rename {
+                    self.awaited.rename_when_appears = Some((None, name, fresh));
                 }
                 if let Some(deleted) = follow.deleted {
                     self.selection.clear();
@@ -2774,7 +2774,13 @@ impl Explorer {
                 }
                 self.resolve_cursor();
             }
-            Ok(OpOutcome::Done) => {}
+            Ok(OpOutcome::Done) => {
+                if let Some(dir) = follow.dest
+                    && let Some((name, fresh)) = follow.rename
+                {
+                    self.awaited.rename_when_appears = Some((Some(dir), name, fresh));
+                }
+            }
         }
         if let Some((paths, follow)) = purge {
             // What was recycled keeps its notice, with Undo.

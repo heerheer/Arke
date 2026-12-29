@@ -120,7 +120,7 @@ impl Explorer {
     ) {
         let size = window.viewport_size();
         let at = point(size.width / 2., size.height / 3.);
-        self.open_context_menu_with(at, extended, window, cx);
+        self.open_context_menu_with(at, extended, None, window, cx);
         // Opened from the keyboard: the access keys are underlined from the start.
         if let Some(menu) = self.context_menu.open.as_mut() {
             menu.cues = Cues::opened(true, menu.cues.shown());
@@ -174,13 +174,26 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         let extended = window.modifiers().shift;
-        self.open_context_menu_with(position, extended, window, cx);
+        self.open_context_menu_with(position, extended, None, window, cx);
+    }
+
+    /// Opens the background menu for `folder` (a parent column in column view).
+    pub(in crate::explorer) fn open_folder_bg_menu(
+        &mut self,
+        folder: PathBuf,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let extended = window.modifiers().shift;
+        self.open_context_menu_with(position, extended, Some(folder), window, cx);
     }
 
     fn open_context_menu_with(
         &mut self,
         position: Point<Pixels>,
         extended: bool,
+        folder: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -192,6 +205,7 @@ impl Explorer {
         let (mut menu, early_events) = match self.context_menu.early.take() {
             Some(early)
                 if early.menu.targets == targets
+                    && early.menu.folder == folder
                     && early.menu.extended == extended
                     && early.made.elapsed() < EARLY_MENU_FOR =>
             {
@@ -201,7 +215,10 @@ impl Explorer {
                 if let Some(early) = other {
                     self.drop_early_menu(early);
                 }
-                (self.make_context_menu(position, extended, cx), Vec::new())
+                (
+                    self.make_context_menu(position, extended, folder, cx),
+                    Vec::new(),
+                )
             }
         };
         menu.position = position;
@@ -223,7 +240,7 @@ impl Explorer {
         if !self.services.shell.shell_menu_prefetch() {
             return;
         }
-        let menu = self.make_context_menu(Point::default(), shift, cx);
+        let menu = self.make_context_menu(Point::default(), shift, None, cx);
         if menu.shell_request.is_some() {
             self.context_menu.early = Some(EarlyMenu {
                 menu,
@@ -278,6 +295,7 @@ impl Explorer {
         &mut self,
         position: Point<Pixels>,
         extended: bool,
+        folder: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) -> ContextMenu {
         // The menu's timeline starts here: what it takes to make it counts too (#1945).
@@ -288,8 +306,9 @@ impl Explorer {
             let settings = &store.read(cx).settings;
             match targets.first() {
                 Some((path, _)) => settings.is_pinned(path, &self.places),
-                None => self
-                    .current_path()
+                None => folder
+                    .as_deref()
+                    .or_else(|| self.current_path())
                     .is_some_and(|p| settings.is_pinned(p, &self.places)),
             }
         };
@@ -335,9 +354,10 @@ impl Explorer {
         let tags = add_tags_row(&mut entries, &targets, cx);
         add_custom_rows(&mut entries, self.custom_rows(&targets, cx), KEYED);
         let entries = as_set(entries, extended, None, cx);
-        let place = targets
-            .first()
-            .map_or_else(|| self.display_path(), |(p, _)| Some(p.as_path()));
+        let place = targets.first().map_or_else(
+            || folder.as_deref().or_else(|| self.display_path()),
+            |(p, _)| Some(p.as_path()),
+        );
         let off_disk = place.is_some_and(arke_core::site::off_disk);
         let mut entries = if place.is_some_and(arke_core::archive_path::in_archive) {
             let fixed = place.is_some_and(|place| self.fixed_archive(place).is_some());
@@ -375,6 +395,7 @@ impl Explorer {
             add_rows(&mut entries, self.dual_toggle_items());
         }
         let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, Some(&**cx));
+        menu.folder = folder;
         menu.timeline.made = asked;
         menu.mark("Arke's rows built");
         // Shift held, as File Explorer: the Windows menu includes commands registered to show

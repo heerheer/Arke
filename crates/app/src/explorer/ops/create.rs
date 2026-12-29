@@ -42,21 +42,37 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.create_new(NewItem::Folder, None, cx);
+        self.create_new(NewItem::Folder, None, None, cx);
     }
 
-    /// Creates a new folder or file in the folder shown (`row: None`) or in the expanded tree
-    /// folder `row`, picking a name not taken there, then starts renaming it once it appears.
-    fn create_new(&mut self, kind: NewItem, row: Option<&Arc<str>>, cx: &mut Context<Self>) {
-        let Some(shown) = self.current_path().map(Path::to_path_buf) else {
+    pub(in crate::explorer) fn new_folder_in(
+        &mut self,
+        dir: Option<&Path>,
+        cx: &mut Context<Self>,
+    ) {
+        self.create_new(NewItem::Folder, None, dir, cx);
+    }
+
+    /// Creates a new folder or file in `dir` (a parent column in column view), the folder shown
+    /// (`row: None`), or the expanded tree folder `row`, picking a name not taken there, then
+    /// starts renaming it once it appears.
+    fn create_new(
+        &mut self,
+        kind: NewItem,
+        row: Option<&Arc<str>>,
+        dir: Option<&Path>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = dir.or_else(|| self.current_path()).map(Path::to_path_buf) else {
             return;
         };
-        if self.refused_in_archive(&shown, cx) {
+        if self.refused_in_archive(&target, cx) {
             return;
         }
-        let listing = match row {
-            None => self.model.as_ref(),
-            Some(row) => self.tree_folder(row),
+        let listing = match (dir, row) {
+            (Some(dir), _) => self.level_model(dir),
+            (None, None) => self.model.as_ref(),
+            (None, Some(row)) => self.tree_folder(row),
         };
         let Some(listing) = listing else { return };
         // Only checks listed items (the UI thread doesn't touch the file system). If it collides
@@ -80,7 +96,7 @@ impl Explorer {
         // Nested tree rows are named by their path relative to the folder shown.
         let name_arc = arke_core::tree::join(row.map(|r| &**r), &name);
         let follow = OpFollowUp {
-            dest: Some(shown),
+            dest: Some(target),
             select: vec![Arc::clone(&name_arc)],
             rename: Some((name_arc, kind == NewItem::File)),
             ..OpFollowUp::default()
@@ -124,7 +140,7 @@ impl Explorer {
                 row: Some(row),
             });
         } else if dir == shown {
-            self.create_new(kind, None, cx);
+            self.create_new(kind, None, None, cx);
             return;
         } else if self.keeps_folder() {
             // A pinned tab keeps its folder: the item is made in a tab on `dir` instead.
@@ -186,7 +202,7 @@ impl Explorer {
             None => self.awaited.create = None,
             Some(true) => {
                 if let Some(pending) = self.awaited.create.take() {
-                    self.create_new(pending.kind, pending.row.as_ref(), cx);
+                    self.create_new(pending.kind, pending.row.as_ref(), None, cx);
                 }
             }
         }
@@ -287,8 +303,12 @@ impl Explorer {
 
     /// "New text document": picks a unique name like new folder, then renames it with only the stem
     /// selected.
-    pub(in crate::explorer) fn new_text_file(&mut self, cx: &mut Context<Self>) {
-        self.create_new(NewItem::TextFile, None, cx);
+    pub(in crate::explorer) fn new_text_file_in(
+        &mut self,
+        dir: Option<&Path>,
+        cx: &mut Context<Self>,
+    ) {
+        self.create_new(NewItem::TextFile, None, dir, cx);
     }
 
     /// A file of a type from a folder's "New" (#735): made like the text document in the folder
@@ -303,13 +323,29 @@ impl Explorer {
         rename: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some(shown) = self.current_path().map(Path::to_path_buf) else {
+        self.create_new_of_type_in(None, stem, ext, fill, rename, cx);
+    }
+
+    pub(in crate::explorer) fn create_new_of_type_in(
+        &mut self,
+        dir: Option<&Path>,
+        stem: &str,
+        ext: &str,
+        fill: crate::shell::NewFill,
+        rename: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = dir.or_else(|| self.current_path()).map(Path::to_path_buf) else {
             return;
         };
-        if self.refused_in_archive(&shown, cx) {
+        if self.refused_in_archive(&target, cx) {
             return;
         }
-        let Some(listing) = self.model.as_ref() else {
+        let listing = match dir {
+            Some(dir) => self.level_model(dir),
+            None => self.model.as_ref(),
+        };
+        let Some(listing) = listing else {
             return;
         };
         // Only checks listed items, as for the text document.
@@ -324,7 +360,7 @@ impl Explorer {
         let parent = listing.path.clone();
         let name_arc: Arc<str> = Arc::from(name.as_str());
         let follow = OpFollowUp {
-            dest: Some(shown),
+            dest: Some(target),
             select: vec![Arc::clone(&name_arc)],
             rename: rename.then_some((name_arc, false)),
             fill: (fill != crate::shell::NewFill::Empty).then_some(fill),

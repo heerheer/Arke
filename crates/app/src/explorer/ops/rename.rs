@@ -761,15 +761,20 @@ impl Explorer {
     ) {
         self.poll_rename_after_compress(window, cx);
         self.poll_rename_again(window, cx);
-        let Some((name, fresh)) = self.awaited.rename_when_appears.clone() else {
+        let Some((level, name, fresh)) = self.awaited.rename_when_appears.clone() else {
             return;
         };
-        if self
-            .view()
-            .is_some_and(|v| v.iter().any(|e| e.name == name))
-        {
+        let appeared = match level.as_deref() {
+            Some(dir) => self
+                .level_model(dir)
+                .is_some_and(|m| m.entries.iter().any(|e| e.name == name)),
+            None => self
+                .view()
+                .is_some_and(|v| v.iter().any(|e| e.name == name)),
+        };
+        if appeared {
             self.awaited.rename_when_appears = None;
-            self.start_rename_as(name, fresh, None, window, cx);
+            self.start_rename_as(name, fresh, level, window, cx);
         }
     }
 

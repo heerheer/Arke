@@ -225,12 +225,17 @@ impl Explorer {
 
     /// "Shortcut" in a folder's "New": an empty shortcut, given to Windows' wizard, as File
     /// Explorer does; not renamed (the wizard names it).
-    pub(super) fn new_shortcut(&mut self, list: Option<&NewList>, cx: &mut Context<Self>) {
+    pub(super) fn new_shortcut(
+        &mut self,
+        list: Option<&NewList>,
+        dir: Option<&std::path::Path>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(kind) = list.and_then(|l| l.shortcut.as_deref()) else {
             return;
         };
         let stem = file_stem(kind, &t!("ops.new_shortcut_name"));
-        self.create_new_of_type(&stem, ".lnk", kind.fill.clone(), false, cx);
+        self.create_new_of_type_in(dir, &stem, ".lnk", kind.fill.clone(), false, cx);
     }
 
     /// File type `ix` of a folder's "New": made under its own name ("New Microsoft Word
@@ -239,6 +244,7 @@ impl Explorer {
         &mut self,
         list: Option<&NewList>,
         ix: usize,
+        dir: Option<&std::path::Path>,
         cx: &mut Context<Self>,
     ) {
         let Some(row) = list.and_then(|l| l.types.get(ix)) else {
@@ -249,7 +255,7 @@ impl Explorer {
             kind,
             &t!("ops.new_file_of_type", kind = kind.label.as_str()),
         );
-        self.create_new_of_type(&stem, &kind.ext, kind.fill.clone(), kind.rename, cx);
+        self.create_new_of_type_in(dir, &stem, &kind.ext, kind.fill.clone(), kind.rename, cx);
     }
 }
 

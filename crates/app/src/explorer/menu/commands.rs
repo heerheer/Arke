@@ -105,6 +105,7 @@ impl Explorer {
         };
         let (shares, starts) = (is_verb(SHARE_VERB), is_verb(PIN_TO_START_VERB));
         let targets = menu.targets;
+        let folder = menu.folder;
         let pending_drop = self.pending_drop.take();
         match command {
             C::DropMove | C::DropCopy => {
@@ -190,10 +191,10 @@ impl Explorer {
             C::Rename => self.rename_file(&RenameFile, window, cx),
             C::Delete => self.delete_files(&DeleteFiles, window, cx),
             C::DeleteForever => self.delete_permanently(&DeletePermanently, window, cx),
-            C::NewFolder => self.new_folder(&NewFolder, window, cx),
-            C::NewTextFile => self.new_text_file(cx),
-            C::NewShortcut => self.new_shortcut(menu.new_list.as_ref(), cx),
-            C::NewOfType(ix) => self.new_of_type(menu.new_list.as_ref(), ix, cx),
+            C::NewFolder => self.new_folder_in(folder.as_deref(), cx),
+            C::NewTextFile => self.new_text_file_in(folder.as_deref(), cx),
+            C::NewShortcut => self.new_shortcut(menu.new_list.as_ref(), folder.as_deref(), cx),
+            C::NewOfType(ix) => self.new_of_type(menu.new_list.as_ref(), ix, folder.as_deref(), cx),
             C::NewFolderIn | C::NewFileIn => {
                 if let Some((path, true)) = targets.first() {
                     let kind = if command == C::NewFolderIn {
@@ -300,9 +301,9 @@ impl Explorer {
             }
             C::Properties => {
                 let mut targets = targets;
-                // The background menu: the folder shown.
+                // The background menu: the right-clicked column's folder, or the folder shown.
                 if targets.is_empty()
-                    && let Some(path) = self.current_path()
+                    && let Some(path) = folder.as_deref().or_else(|| self.current_path())
                 {
                     targets.push((path.to_path_buf(), true));
                 }

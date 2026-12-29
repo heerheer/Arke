@@ -547,6 +547,26 @@ impl Explorer {
         self.make_early_menu(event.modifiers.shift, cx);
     }
 
+    /// Right press on empty space in a level's folder column: clears selection and opens the
+    /// background menu targeting `dir` instead of the deepest open folder.
+    fn on_level_bg_right_down(
+        &mut self,
+        dir: PathBuf,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.stop_propagation();
+        if self.renaming.is_some() || self.stop_sticking(cx) {
+            return;
+        }
+        self.press.hover_pick.clear();
+        self.selection.clear();
+        self.drop_level_pick();
+        self.open_folder_bg_menu(dir, event.position, window, cx);
+        window.prevent_default();
+    }
+
     /// Starts listing and watching `dir` for its level's column.
     fn list_level(&self, dir: PathBuf) -> ParentListing {
         let id = NEXT_LISTING.fetch_add(1, Ordering::Relaxed);
@@ -1172,12 +1192,18 @@ impl Explorer {
                     return level_failed(column, up, dir, &failed.reason);
                 }
                 let model = &listing.model;
+                if model.entries.is_empty() && !model.complete {
+                    return level_loading(column);
+                }
+                let bg_dir = dir.clone();
+                let column = column.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        this.on_level_bg_right_down(bg_dir.clone(), event, window, cx);
+                    }),
+                );
                 if model.entries.is_empty() {
-                    return if model.complete {
-                        level_empty(column, dir)
-                    } else {
-                        level_loading(column)
-                    };
+                    return level_empty(column, dir);
                 }
                 (column, model.entries.len())
             }

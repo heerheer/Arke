@@ -832,6 +832,9 @@ pub(crate) struct ContextMenu {
     focus: FocusHandle,
     /// Menu targets and whether each is a folder (empty means the folder background).
     targets: Vec<(PathBuf, bool)>,
+    /// The folder a background menu is for when opened in a column before the current one
+    /// (column view); `None` means the folder shown.
+    folder: Option<PathBuf>,
     /// "Show more options": Windows menu still held by the menu process.
     shell_session: Option<u64>,
     /// "Show more options" still loading: id of this request.
@@ -1067,6 +1070,7 @@ impl ContextMenu {
             action: 0,
             focus,
             targets,
+            folder: None,
             shell_session: None,
             shell_request: None,
             whole_partial: false,
